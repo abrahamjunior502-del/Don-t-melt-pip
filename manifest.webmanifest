@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "Don’t Melt, Pip",
+  "short_name": "Pip",
+  "description": "A sunny shadow puzzle. Drag the sun and guide Pip home across eight worlds.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#dff1ff",
+  "theme_color": "#dff1ff",
+  "icons": [
+    {
+      "src": "store/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

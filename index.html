@@ -1,0 +1,214 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Don’t Melt, Pip — A Sunny Shadow Puzzle</title>
+<meta name="description" content="Guide Pip home in a sunny arcade puzzle. Move the sun, use cloud shadows, rescue flowers and explore eight playful worlds.">
+<meta name="theme-color" content="#dff1ff">
+<meta name="application-name" content="Don’t Melt, Pip">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Don’t Melt, Pip">
+<meta property="og:description" content="Drag the sun. Move the shadows. Get Pip home across eight worlds before he melts.">
+<meta property="og:image" content="store/thumbnail-1280x720.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="store/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="store/icon-512.png">
+<style>
+:root{box-sizing:border-box;--bg:#dff1ff;--ink:#12365f;--card:#fff;--hot:#ffb000;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d2038;--ink:#e8f5ff;--card:#17345a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d2038;--ink:#e8f5ff;--card:#17345a;color-scheme:dark}
+*{box-sizing:inherit}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif;display:flex;justify-content:center}
+main{position:relative;width:min(100%,calc((100dvh - 8px)*.62));height:100%;display:flex;align-items:center}
+canvas{width:100%;aspect-ratio:100/150;touch-action:none;border-radius:14px}
+@keyframes in{from{opacity:0;transform:translateY(12px)}}#bar{position:absolute;left:0;right:0;bottom:0;text-align:center;background:var(--card);border-radius:14px}#bar button{padding:6px 7px;margin:2px;font-size:.85rem}textarea{width:100%;height:70px}#menu{animation:in .25s;position:absolute;inset:0;margin:auto;height:fit-content;max-height:100%;overflow:auto;width:88%;background:var(--card);border-radius:22px;padding:18px;text-align:center;border:3px solid var(--ink)}
+h2{margin:10px 0 2px;font-size:1.1rem}input{width:100%;height:32px;accent-color:var(--hot)}h1{font-size:2rem;line-height:1;margin:0 0 8px}
+button{font:inherit;font-weight:700;border:2px solid var(--ink);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 12px;margin:4px;min-width:46px;cursor:pointer}
+button.card{width:calc(50% - 8px);vertical-align:top;min-height:76px}@media(prefers-reduced-motion:reduce){#menu{animation:none}}button.go{background:var(--hot);color:#12365f;font-size:1.15rem}button:disabled{opacity:.4}button:focus-visible{outline:4px solid var(--hot)}
+[hidden]{display:none!important}
+</style></head><body><main>
+<canvas id="c" width="600" height="900" aria-label="Game field. Drag, or use left and right arrow keys, to move the sun."></canvas>
+<div id="bar" hidden></div><div id="menu" role="dialog" aria-modal="true" aria-live="polite" aria-label="Game menu">Loading Pip…</div></main>
+<script>
+/*LOGIC*/
+const GY=124,END=92,SPEED=4.5,SUN=1.7,LEVELS=48;
+const WORLDS=[['Frozen Garden','#69c4f5','#ffe9b0','#7bc96f',3,'Clouds cast shade.'],['Sunny Desert','#ff9e6d','#ffe3a0','#e8c170',2.8,'Parasols burn out while they shade Pip.'],['Mountain Peaks','#7f9cf5','#e6ecff','#cfe3f5',2.8,'Wind moves clouds. Pip slides fast on ice.'],['Crystal Caves','#3b2d6b','#b58bd9','#5a4a80',3,'Pink mirrors glare: shade the spot beside Pip too.'],['Tropical Paradise','#22c3d6','#fff1c1','#f4d58d',3,'Palm shade sways. Time your walk.'],['Frozen Forest','#5b86a8','#dcefff','#e8f4ff',3,'Gusts push the sun. Correct your aim.'],['Volcanic Valley','#3a1526','#ff8a4c','#4a2c2c',3.2,'Vents erupt. Chill and wait them out.'],['Celestial Kingdom','#141a4a','#8a6fd1','#d9c8ff',3.2,'Clouds rise and fall.']];
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296}}
+const BOSS=['The Locked Igloo: bloom all flowers to get in','High Noon: parasols only','Avalanche: ice all the way','Hall of Mirrors: two glares','Monsoon: the rain clouds drift','Blizzard: constant gusts','Eruption: two vents','Eclipse: storms shield Pip but starve flowers'];
+function makeLevel(seed,n){const r=rng(seed*7919+13),wi=Math.floor((n-1)/6)%8,k=(n-1)%6,obs=[],gap=22+k*1.4,w=17-k;
+ for(let x=14;x<100;x+=gap){const um=wi===1&&r()<.5;obs.push({x:x+r()*6-3,y:um?86+r()*8:46+r()*40,w:w+r()*4+(um?3:0),h:um?3:6,v:wi===2?(r()<.5?-1:1)*(1+k*.2):k>3&&r()<.4?1:0,o:0,life:um?5:null})}
+ if(n>1)for(let x=30;x<95;x+=k>2?24:34)obs.push({x:x+r()*8-4,y:30+r()*55,w:9+r()*4,h:6,v:0,o:0,life:null,rain:true});
+ for(const o of obs){if(wi===4&&!o.rain){o.v=1.4+k*.12;o.amp=10}if(wi===7){o.bob=7;o.y0=o.y}}
+ const zone=()=>{const a=25+r()*45;return[a,a+14]};
+ const L={n,wi,boss:k===5,obs,flowers:[0,1,2].map(i=>({x:20+i*24+r()*12,g:0})),ice:wi===2?zone():null,mirror:wi===3?zone():null,flake:{x:30+r()*50,got:false},
+  melt:WORLDS[wi][4]*.75*([2.2,1.8,1.5,1.2][n-1]||1),x:6,hp:1,a:2.1,target:2.1,t:0,wait:0,chill:wi===6&&k===5?4:2,swings:0,state:'play',shade:undefined,vents:wi===6?(k===5?[[34,39],[66,71]]:[zone().map((v,i)=>i?v-4:v)]):[],storm:false,lock:false,mirror2:null};
+ if(k===5){if(wi===0||wi===7)L.lock=true;if(wi===1)L.obs=obs.map(o=>o.rain?o:{...o,y:88,h:3,life:7,w:o.w+5,v:0});if(wi===2)L.ice=[0,100];if(wi===3){L.mirror=[24,36];L.mirror2=[62,74]}if(wi===4)for(const o of obs)if(o.rain){o.v=1.5;o.amp=9}if(wi===7)L.storm=true}
+ return L}
+const storm=L=>L.storm&&L.t%9>7,open=L=>!L.lock||L.flowers.every(f=>f.g>=1);
+const gust=L=>L.wi===5&&L.t%(L.boss?4:6)>(L.boss?2.6:4.8),erupt=L=>L.t%5>3.2;
+const inZ=(z,x)=>z&&x>z[0]&&x<z[1];
+function block(L,x,a=L.a,rain=false){const py=GY-5,dx=Math.cos(a),dy=-Math.sin(a);
+ return L.obs.find(o=>{if(!!o.rain!==rain)return false;if(o.life!==null&&o.life<=0)return false;const l=o.x+o.o-o.w/2,p=x+dx*(o.y+o.h-py)/dy,q=x+dx*(o.y-py)/dy;return Math.max(p,q)>=l&&Math.min(p,q)<=l+o.w})}
+const safe=(L,x,a=L.a)=>!block(L,x,a,true)&&!!block(L,x,a)&&(!(inZ(L.mirror,x)||inZ(L.mirror2,x))||!!block(L,x+5*Math.cos(a)/Math.sin(a),a));
+const flare=L=>L.boss&&L.t%7>5;
+function step(L,dt){if(L.state!=='play')return;L.t+=dt;
+ const d=Math.max(.26,Math.min(2.88,L.target+(gust(L)?.3:0)))-L.a;L.a+=Math.sign(d)*Math.min(Math.abs(d),SUN*dt);
+ for(const o of L.obs)if(o.v){o.o=Math.sin(L.t*o.v*.5)*(o.amp||7)}
+ for(const o of L.obs)if(o.bob)o.y=o.y0+Math.sin(L.t*1.3+o.x)*o.bob;
+ if(L.wait>0)L.wait-=dt;else L.x+=SPEED*(inZ(L.ice,L.x)?1.8:1)*dt;
+ L.shade=safe(L,L.x);const b=block(L,L.x);if(b&&b.life!==null)b.life-=dt;
+ if(erupt(L)&&L.vents.some(z=>inZ(z,L.x)))L.shade=false;
+ if(!L.shade&&!storm(L))L.hp-=dt/L.melt*(flare(L)?1.7:1);
+ if(L.x>END)L.x=END;
+ for(const f of L.flowers)if(f.g<1&&!storm(L)&&!block(L,f.x))f.g=Math.min(1,f.g+dt/1.5);
+ if(!L.flake.got&&L.shade&&Math.abs(L.x-L.flake.x)<1){L.flake.got=true;L.hp=Math.min(1,L.hp+.15)}
+ if(L.hp<=0){L.hp=0;L.state='lost'}else if(L.x>=END&&open(L))L.state='won'}
+const TOOLS=['Cloud','Drifter','Rain','Parasol','Flower','Mirror','Ice','Vent','Erase'];
+function build(d){const L=makeLevel(1,d.w*6+2);L.obs=d.o.map(([t,x,y])=>({x,y:t===3?90:y,w:t===3?20:t===2?11:17,h:t===3?3:6,v:t===1?1.4:0,o:0,life:t===3?5:null,rain:t===2}));
+ L.flowers=d.f.map(x=>({x,g:0}));const z=x=>x===null?null:[x-7,x+7];L.mirror=z(d.m);L.ice=z(d.i);L.vents=d.v===null?[]:[[d.v-3,d.v+3]];L.storm=!!d.s;L.flake.got=true;return L}
+const num=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
+function valid(d){return !!d&&num(d.w,0,7)&&num(d.s,0,1)&&Array.isArray(d.o)&&d.o.length>0&&d.o.length<=16&&d.o.every(o=>Array.isArray(o)&&num(o[0],0,3)&&num(o[1],0,100)&&num(o[2],25,95))&&Array.isArray(d.f)&&d.f.length===3&&d.f.every(x=>num(x,10,86))&&[d.m,d.i,d.v].every(x=>x===null||num(x,12,82))}
+const encode=d=>'PIP1.'+btoa(JSON.stringify(d));
+function decode(c){try{c=c.trim();if(!c.startsWith('PIP1.')||c.length>1500)return null;const d=JSON.parse(atob(c.slice(5)));return valid(d)?d:null}catch(e){return null}}
+function chill(L){if(L.go&&L.chill>0&&L.wait<=0&&L.state==='play'){L.chill--;L.wait=2;return true}return false}
+const stars=L=>L.state!=='won'?0:1+(L.flowers.every(f=>f.g>=1))+(L.hp>=.6);
+/*END*/
+const $=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d'),menu=$('menu');
+const fresh=()=>({v:2,stars:{},hat:0,scarf:0,music:.4,sfx:.7,calm:matchMedia('(prefers-reduced-motion:reduce)').matches,ach:{},daily:{},weekly:{},best:0,xp:0,creator:false,pb:{},mine:[],secret:{},rec:{},mute:false,flakes:{},st:{plays:0,wins:0,losses:0,secs:0,days:{}}});
+function load(){const d=fresh();try{const n=localStorage.getItem('pip2'),o=JSON.parse(n||localStorage.getItem('pip1')||'{}');Object.assign(d,o,{v:2});d.st={...fresh().st,...o.st};if(!n&&o.sound===false)d.music=d.sfx=0}catch(e){try{localStorage.setItem('pip-backup',localStorage.getItem('pip2')||localStorage.getItem('pip1'))}catch(x){}}return d}
+let S=load();const save=()=>{try{localStorage.setItem('pip2',JSON.stringify(S))}catch(e){}};
+let L=makeLevel(1,1),mode='menu',run={type:'camp',n:1},last=0,audio,parts=[],tune=0;
+const HATS=[['No hat',0],['Bobble hat',6],['Top hat',18],['Crown',40],['Flower crown',70],['Halo',110]],SCARVES=[['Berry','#e4475b',0],['Leaf','#2f9d5a',12],['Night','#3b3f9f',28],['Gold','#f0a500',55],['Lagoon','#14b8a6',85],['Aurora','#a855f7',125]];
+const total=()=>Object.values(S.stars).reduce((a,b)=>a+b,0),level=()=>1+Math.floor(Math.sqrt(S.xp/60));
+const ACH=[['Campaign','Home: finish a day',()=>total()>0],['Campaign','Traveller: finish 12 days',()=>Object.keys(S.stars).length>=12],['Skill','Gardener: all flowers',()=>L.state==='won'&&L.flowers.every(f=>f.g>=1)],['Skill','Frosty: win with 90% snow',()=>L.state==='won'&&L.hp>=.9],['Skill','No chill: win without Chill',()=>L.state==='won'&&L.chill===2],['Survival','Endless: 5 days in a row',()=>S.best>=5],['Daily','Finish a daily day',()=>Object.keys(S.daily).length>0],['Collection','Find 10 snowflakes',()=>Object.keys(S.flakes).length>=10],['Exploration','Reach Crystal Caves',()=>!!S.stars[18]],['Campaign','Beach bum: beat Tropical Paradise',()=>!!S.stars[30]],['Campaign','Lumberjack: beat Frozen Forest',()=>!!S.stars[36]],['Campaign','Unmeltable: beat Volcanic Valley',()=>!!S.stars[42]],['Campaign','Star keeper: beat Celestial Kingdom',()=>!!S.stars[48]],['Collection','Find 30 snowflakes',()=>Object.keys(S.flakes).length>=30],['Skill','Creator: win all 3 dashes',()=>Object.keys(S.pb).length>=3]];
+/* analytics stays on this device; portal ad SDKs plug into Ads */
+const track=k=>{S.st[k]=(S.st[k]||0)+1};
+const Ads={async naturalBreak(){}};
+function note(f,d,vol,type='sine'){if(!vol||S.mute)return;try{audio||=new AudioContext();audio.resume();const o=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime;o.type=type;o.frequency.value=f;v.gain.setValueAtTime(.12*vol,t);v.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(v).connect(audio.destination);o.start();o.stop(t+d)}catch(e){}}
+const beep=(f,d=.12)=>note(f,d,S.sfx);
+setInterval(()=>{if(mode!=='play'||!L.go)return;const M=[[0,4,7,12,7,4,9,7],[0,1,4,5,7,5,4,1],[0,7,12,14,12,7,9,4],[0,3,7,10,12,10,7,3],[0,4,7,9,12,9,7,4],[0,2,3,7,8,7,3,2],[0,3,5,6,7,6,5,3],[0,7,11,14,18,14,11,7]][L.wi],i=tune++,f=[262,294,330,220,349,247,196,392][L.wi];note(f*2**(M[i%8]/12),.45,S.music,'triangle');if(L.boss&&i%2===0)note(f/4,.3,S.music,'square');if((gust(L)||(L.vents.length&&erupt(L)))&&i%2)note(80,.3,S.sfx,'sawtooth')},260);
+function show(h){$('bar').hidden=true;menu.style.animation='none';menu.offsetWidth;menu.style.animation='';menu.innerHTML=h;menu.hidden=false;menu.scrollTop=0}
+const btn=(a,t,cl='',off=false)=>`<button data-a="${a}" class="${cl}" ${off?'disabled':''}>${t}</button>`,back=()=>'<br>'+btn('home','Back','go');
+const today=()=>new Date().toISOString().slice(0,10),week=()=>'w'+Math.floor((Date.now()/864e5+3)/7);
+const nextDay=()=>{for(let i=1;i<=LEVELS;i++)if(!S.stars[i])return i;return LEVELS};
+const goal=()=>[['Bloom all flowers',L=>L.flowers.every(f=>f.g>=1)],['Keep 75% snow',L=>L.hp>=.75],['Win without Chill',L=>L.chill===2]][Math.floor(Date.now()/864e5)%3];
+function home(){mode='menu';const n=nextDay();show(`<h1>Don’t Melt,<br>Pip</h1><p>Level ${level()}, ${total()} of ${LEVELS*3} stars</p>${btn('l'+n,(total()?'Continue: day ':'Play: day ')+n,'go')}<div>${btn('worlds','Worlds')}${btn('modes','Challenges')}${btn('editor','Level maker')}${btn('ward','Wardrobe')}${btn('awards','Awards')}${btn('set','Settings')}</div>`)}
+function worlds(){show('<h1>Worlds</h1>'+WORLDS.map((w,i)=>{const got=[1,2,3,4,5,6].reduce((t,d)=>t+(S.stars[i*6+d]||0),0),open=!i||S.stars[i*6];return btn('z'+i,w[0]+'<br><small>'+(open?got+'/18 ★':'Finish day '+i*6)+'</small>','card',!open)}).join('')+back())}
+function days(i){const w=WORLDS[i];let h=`<h1>${w[0]}</h1><p>${w[5]}</p>`;for(let d=i*6+1;d<=i*6+6;d++)h+=btn('l'+d,d+(d%6?'':' boss')+'<br><small>'+('★'.repeat(S.stars[d]||0)||'·')+(S.flakes[d]?'❄':'')+(S.rec[d]?' '+S.rec[d]+'%':'')+'</small>','',d>1&&!S.stars[d-1]);const got=[1,2,3,4,5,6].filter(k=>S.flakes[i*6+k]).length;show(h+'<br>'+btn('x'+i,got<6?`Secret day: ${got}/6 ❄`:'Secret day'+(S.secret[i]?' '+'★'.repeat(S.secret[i]):''),'',got<6)+'<br>'+btn('worlds','Worlds','go'))}
+let def,testing=false,tool=0;
+const blank=()=>({w:0,s:0,o:[[0,25,55],[0,50,60],[0,75,55]],f:[30,50,70],m:null,i:null,v:null});
+function edit(){mode='edit';testing=false;menu.hidden=true;run={type:'custom'};L=build(def);parts=[];const b=$('bar');b.hidden=false;b.innerHTML=btn('tool','Place: '+TOOLS[tool],'go')+btn('world','World '+(def.w+1))+btn('storm','Storm '+(def.s?'on':'off'))+btn('test','Test')+btn('mine','Saved and import')+btn('home','Menu')}
+const mine=(msg='')=>{mode='menu';show(`<h1>My levels</h1><p>${msg}</p>${S.mine.map((c,i)=>btn('m'+i,'Play '+(i+1))+btn('k'+i,'Delete '+(i+1))).join('<br>')}<textarea aria-label="Level code" placeholder="Paste a PIP1 code"></textarea>${btn('import','Import and play','go')}<br>${btn('editor','Editor')}${btn('home','Menu')}`)};
+function place(x,y){x=Math.round(Math.max(0,Math.min(100,x)));const c=v=>Math.max(12,Math.min(82,v));
+ if(tool<4){if(def.o.length<16)def.o.push([tool,x,Math.round(Math.max(25,Math.min(95,y)))])}
+ else if(tool===4){def.f.shift();def.f.push(Math.max(10,Math.min(86,x)))}else if(tool<8){const k='miv'[tool-5];def[k]=def[k]===null?c(x):null}
+ else if(def.o.length>1){const d=o=>Math.hypot(o[1]+0-x,o[2]-y);def.o.splice(def.o.indexOf([...def.o].sort((a,b)=>d(a)-d(b))[0]),1)}edit()}
+function tap(a){const n=+a.slice(1);if(a==='tool'){tool=(tool+1)%TOOLS.length;edit()}else if(a==='world'){def.w=(def.w+1)%8;edit()}else if(a==='storm'){def.s^=1;edit()}else if(a==='test'){testing=true;start('custom')}
+ else if(a==='mine')mine();else if(a==='import'){const d=decode(menu.querySelector('textarea').value);if(!d)return mine('That code is not a valid level.');def=d;testing=false;start('custom')}
+ else if(a==='keep'){const c=encode(def);if(!S.mine.includes(c))S.mine=[c,...S.mine].slice(0,10);save();mine('Saved.')}
+ else if(a[0]==='m'){const d=decode(S.mine[n]);if(!d)return mine('That save is damaged.');def=d;testing=false;start('custom')}else{S.mine.splice(n,1);save();mine('Deleted.')}}
+$('bar').addEventListener('click',e=>{const a=e.target.closest('button')?.dataset.a;if(a==='home')home();else if(a)tap(a)});
+const DASH=[['No Chill',9,L=>L.chill=0],['Half snow',3,L=>L.hp=.5],['All ice',15,L=>L.ice=[0,100]]];
+const modes=()=>show(`<h1>Challenges</h1>${btn('daily','Daily day','go')}<p>Today: ${goal()[0]}. Best snow: ${S.daily[today()]||0}%</p>${btn('weekly','Weekly heatwave')}<p>Best snow this week: ${S.weekly[week()]||0}%</p>${btn('endless','Endless')}<p>Snow carries over. Best: ${S.best} days</p>${btn('swing','Eight swings')}<p>Tap to aim. Only eight taps to get home.</p><h2>Creator dashes</h2>${DASH.map((d,i)=>btn('d'+i,d[0]+(S.pb[i]?' '+S.pb[i]+'%':''))).join('')}${back()}`);
+const ward=()=>show(`<h1>Wardrobe</h1><h2>Hats</h2>${HATS.map((h,i)=>btn('h'+i,(S.hat===i?'✓ ':'')+h[0]+(i>3?' (Epic)':i>1?' (Rare)':'')+(total()<h[1]?` ${h[1]}★`:''),'',total()<h[1])).join('')}<h2>Scarves</h2>${SCARVES.map((h,i)=>btn('s'+i,(S.scarf===i?'✓ ':'')+h[0]+(total()<h[2]?` ${h[2]}★`:''),'',total()<h[2])).join('')}${back()}`);
+const awards=()=>show(`<h1>Awards</h1><p>${ACH.map((a,i)=>(S.ach[i]?'🏅 ':'🔒 ')+a[0]+': '+a[1]).join('<br>')}</p><h2>Collection</h2><p>❄ ${Object.keys(S.flakes).length} of ${LEVELS} snowflakes</p><h2>Statistics</h2><p>${S.st.plays} starts, ${S.st.wins} wins, ${S.st.losses} melts<br>${Math.round(S.st.secs/60)} minutes played on ${Object.keys(S.st.days).length} days</p>${back()}`);
+const settings=()=>show(`<h1>Settings</h1><label>Music<input type="range" data-v="music" max="1" step=".1" value="${S.music}"></label><label>Sound effects<input type="range" data-v="sfx" max="1" step=".1" value="${S.sfx}"></label>${btn('calm','Reduced motion: '+(S.calm?'on':'off'))}${btn('creator','Creator mode: '+(S.creator?'on':'off'))}${btn('mute',S.mute?'Unmute':'Mute all')}${btn('wipe','Erase progress')}<p><small>Don’t Melt, Pip · Your progress and statistics stay on this device.</small></p>${back()}`);
+/* seeds the test bot could not solve are swapped */
+const FIX={"c42":200006};
+function start(type,n=1){run={type,n};const day=+today().replace(/-/g,''),r=Math.random()*1e6|0;
+ L=type==='camp'?makeLevel(n+(FIX['c'+n]||0),n):type==='daily'?makeLevel(day+(FIX['d'+day]||0),day%24+1):type==='weekly'?makeLevel(+week().slice(1)+(FIX[week()]||0),6*(1+ +week().slice(1)%4)):type==='swing'?makeLevel(day+5,2):makeLevel(r,1);
+ if(type==='swing')L.melt=6;
+ if(type==='secret'){L=makeLevel(5000+n+(FIX['x'+n]||0),n*6+4);L.storm=L.lock=true}
+ if(type==='custom')L=build(def);
+ $('bar').hidden=true;
+ if(type==='dash'){L=makeLevel(DASH[n][1],DASH[n][1]);DASH[n][2](L)}
+ mode='play';parts=[];menu.hidden=true;track('plays');S.st.days[today()]=1;save();beep(440)}
+function finish(){const s=stars(L),won=L.state==='won';S.st.secs+=L.t;track(won?'wins':'losses');
+ if(run.type==='custom'){mode='end';save();const c=encode(def);return show(`<h1>${won?'Level beaten':'Pip melted'}</h1><p>${testing?(won?'Verified. Share it:':'Beat your level to get its code.'):Math.round(L.hp*100)+'% snow left'}</p>${testing&&won?`<textarea readonly>${c}</textarea><button data-a="copy" data-t="${c}">Copy code</button>${btn('keep','Save')}`:''}<br>${btn('restart','Play again','go')}${testing?btn('editor','Edit'):btn('mine','My levels')}${btn('home','Menu')}`)}
+ if(won&&run.type==='camp')S.rec[run.n]=Math.max(Math.round(L.hp*100),S.rec[run.n]||0);
+ if(won&&run.type==='secret'){S.secret[run.n]=Math.max(s,S.secret[run.n]||0)}
+ if(won){S.xp+=10*s;if(L.flake.got&&run.type==='camp')S.flakes[run.n]=1}
+ if(run.type==='endless'&&won){run.n++;S.best=Math.max(S.best,run.n-1);const hp=Math.min(1,L.hp+.2),go=L.go;L=makeLevel(Math.random()*1e6|0,run.n);L.hp=hp;L.go=go;save();beep(660);return}
+ mode='end';let extra='';const pct=Math.round(L.hp*100);
+ if(won){if(run.type==='camp')S.stars[run.n]=Math.max(s,S.stars[run.n]||0);
+  if(run.type==='daily'){S.daily[today()]=Math.max(pct,S.daily[today()]||0);const met=goal()[1](L);if(met&&!S.daily['g'+today()]){S.daily['g'+today()]=1;S.xp+=30}extra=met?'Daily goal done':'Daily goal missed: '+goal()[0]}
+  if(run.type==='weekly')S.weekly[week()]=Math.max(pct,S.weekly[week()]||0);if(run.type==='dash')S.pb[run.n]=Math.max(pct,S.pb[run.n]||0);[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.25),i*110));burst(L.x,GY-12,40)}else[300,220,140].forEach((f,i)=>setTimeout(()=>beep(f,.3),i*160));
+ const got=ACH.filter((a,i)=>!S.ach[i]&&a[2]()&&(S.ach[i]=1)).map(a=>'🏅 '+a[1]);save();if(won)Ads.naturalBreak();
+ const again=run.type==='camp'?(won&&run.n<LEVELS?btn('l'+(run.n+1),'Next day','go')+btn('l'+run.n,'Replay'):btn('l'+run.n,'Play again','go')):btn(run.type==='dash'?'d'+run.n:run.type,'Play again','go');
+ const label=run.type==='camp'?'day '+run.n:run.type==='dash'?DASH[run.n][0]+' dash':run.type,share=`Don’t Melt, Pip, ${label}: ${won?pct+'% snow left in '+L.t.toFixed(1)+' s':'melted'} ${'★'.repeat(s)}`;
+ setTimeout(()=>{if(mode==='end')
+ show(`<h1>${won?'Pip is home':'Pip melted'}</h1><p style="font-size:2rem;margin:0">${'★'.repeat(s)}${'☆'.repeat(3-s)}</p><p>${won?pct+'% snow left. Stars: home, all flowers, 60% snow.':run.type==='endless'?'You lasted '+(run.n-1)+' days.':'Swing early, or press Chill to stop while the sun catches up.'}</p><p>${[extra,...got].filter(Boolean).join('<br>')}</p>${again}<br><button data-a="copy" data-t="${share}">Copy result</button>${btn('home','Menu')}`)},S.calm?0:1100)}
+menu.addEventListener('input',e=>{const k=e.target.dataset.v;if(k){S[k]=+e.target.value;save();beep(520)}});
+menu.addEventListener('click',e=>{const a=e.target.closest('button')?.dataset.a;if(!a)return;beep(520,.05);
+ const go={editor:()=>{def||=blank();edit()},mute:()=>{S.mute=!S.mute;save();settings()},home,worlds,modes,ward,awards,set:settings,daily:()=>start('daily'),weekly:()=>start('weekly'),endless:()=>start('endless'),swing:()=>start('swing'),
+  resume:()=>{mode='play';menu.hidden=true},restart:()=>start(run.type,run.type==='endless'?1:run.n),creator:()=>{S.creator=!S.creator;save();settings()},
+  copy:()=>{const t=menu.querySelector('[data-t]').dataset.t;(navigator.clipboard?.writeText(t)||Promise.reject()).then(()=>e.target.textContent='Copied',()=>e.target.textContent=t)},calm:()=>{S.calm=!S.calm;save();settings()},
+  wipe:()=>show(`<h1>Erase progress?</h1>${btn('yes','Erase progress')}${btn('set','Keep it','go')}`),yes:()=>{S=fresh();save();home()}};
+ if(go[a])go[a]();else if(/^(mine|import|keep|[mk]\d)$/.test(a))tap(a);else if(a[0]==='x')start('secret',+a.slice(1));else if(a[0]==='l')start('camp',+a.slice(1));else if(a[0]==='z')days(+a.slice(1));else if(a[0]==='d')start('dash',+a.slice(1));else{S[a[0]==='h'?'hat':'scarf']=+a.slice(1);save();ward()}});
+let drag=false;
+function point(e){const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*100,y=(e.clientY-r.top)/r.height*150;
+ if(mode==='edit'){place(x,y);return false}
+ if(y<14&&x>85){pause();return false}
+ if(y>131&&x>62){if(chill(L))beep(990,.3);return false}
+ if(run.type==='swing'){if(L.swings>=8)return false;L.swings++}
+ L.go=true;L.target=Math.max(.26,Math.min(2.88,Math.atan2(Math.max(1,GY-y),x-50)));return true}
+function pause(){if(mode!=='play')return;mode='pause';drag=false;show(`<h1>Paused</h1>${btn('resume','Keep walking','go')}${btn('restart','Restart')}${btn('home','Menu')}`)}
+c.addEventListener('pointerdown',e=>{if(mode==='edit')point(e);if(mode==='play'&&point(e)&&run.type!=='swing'){drag=true;c.setPointerCapture(e.pointerId)}});
+c.addEventListener('pointermove',e=>{if(drag&&mode==='play')point(e)});
+c.addEventListener('pointerup',()=>drag=false);c.addEventListener('pointercancel',()=>drag=false);
+addEventListener('keydown',e=>{if(mode!=='play')return;const d={ArrowLeft:.2,ArrowRight:-.2}[e.key];if(d&&(run.type!=='swing'||(!e.repeat&&L.swings<8&&++L.swings))){L.go=true;L.target=Math.max(.26,Math.min(2.88,L.target+d))}if(e.key===' '){e.preventDefault();chill(L)}if(e.key==='Escape')pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+function E(x,y,r,col){g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function R(x,y,w,h,col,rad=0){g.fillStyle=col;g.beginPath();g.roundRect(x,y,w,h,rad);g.fill()}
+function txt(t,x,y,s,col='#12365f'){g.fillStyle=col;g.font=`700 ${s}px ui-rounded,system-ui`;g.textAlign='center';g.fillText(t,x,y)}
+function burst(x,y,n,col){if(S.calm)return;for(let i=0;i<n&&parts.length<90;i++)parts.push({x,y,vx:Math.random()*30-15,vy:-Math.random()*30,t:1,c:col||['#fff','#ffb000','#e4475b','#8fd3ff'][i%4]})}
+function scenery(wi,T){for(let i=0;i<5;i++){const x=i*24+6;
+ if(wi===4){R(x,100,1.4,24,'#8a5a32');for(let j=0;j<5;j++)E(x+Math.cos(j*1.26)*5+Math.sin(T+i),100+Math.sin(j*1.26)*2,3,'#2f9d5a99')}
+ else if(wi===5){g.fillStyle='#2d5a6e88';g.beginPath();g.moveTo(x-9,GY);g.lineTo(x,90+i%2*8);g.lineTo(x+9,GY);g.fill()}
+ else if(wi===6){g.fillStyle='#2a0f18bb';g.beginPath();g.moveTo(x-17,GY);g.lineTo(x-4,96);g.lineTo(x+4,96);g.lineTo(x+17,GY);g.fill();E(x,94-(T*6+i*7)%14,1.5,'#ff6a3c99')}
+ else if(wi===7){for(let j=0;j<5;j++)E((x*3+j*31)%100,(i*19+j*23)%80,.35+.25*Math.abs(Math.sin(T+i+j)),'#fff');E(x,128,13,'#ffffff44')}}}
+function draw(){g.setTransform(6,0,0,6,0,0);const W=WORLDS[L.wi],T=S.calm?0:performance.now()/1000;
+ const sky=g.createLinearGradient(0,0,0,GY);sky.addColorStop(0,W[1]);sky.addColorStop(1,W[2]);R(0,0,100,150,sky);
+ for(let i=0;i<5;i++){const x=i*24+6;g.fillStyle='#ffffff30';g.beginPath();g.moveTo(x-18,GY);g.lineTo(x,L.wi===1?108:L.wi===3?78:92);g.lineTo(x+18,GY);g.fill()}
+ scenery(L.wi,T);
+ E(50+Math.cos(L.a)*46,GY-Math.sin(L.a)*104,10+Math.sin(T*3)*.6+(flare(L)?5:0),flare(L)?'#ff5a3c88':'#ffd34d66');E(50+Math.cos(L.a)*46,GY-Math.sin(L.a)*104,7,'#ffb000');
+ R(0,GY,100,26,W[3]);if(L.ice)R(L.ice[0],GY,14,3,'#eaffff');if(L.mirror)R(L.mirror[0],GY,14,3,'#ff9ee5');
+ for(const z of L.vents){R(z[0],GY-1,z[1]-z[0],4,'#1c0d0d',2);if(erupt(L))for(let i=0;i<8;i++)E(z[0]+(i*3)%(z[1]-z[0]),GY-(T*30+i*5)%18,1.6,i%2?'#ffb000':'#ff4d2e');else if(L.t%5>2.3)txt('!',(z[0]+z[1])/2,GY-14,6,'#fff')}
+ const dx=Math.cos(L.a),dy=-Math.sin(L.a);
+ for(const o of L.obs){if(o.life!==null&&o.life<=0)continue;const l=o.x+o.o-o.w/2,t=(GY-o.y-o.h)/-dy,top=(GY-o.y)/-dy;
+  g.fillStyle=o.rain?'#7a1fa055':'#10305f38';g.beginPath();g.moveTo(l,o.y+3);g.lineTo(l+o.w,o.y+3);g.lineTo(l+o.w-dx*top,GY);g.lineTo(l-dx*t,GY);g.fill();
+  if(o.life!==null){g.globalAlpha=.3+.2*o.life;R(l,o.y,o.w,o.h,'#e4475b',2);R(o.x-.3,o.y,.6,GY-o.y,'#7a4a20');g.globalAlpha=1}else{const col=o.rain?'#5d5478':'#fff';R(l,o.y,o.w,o.h,col,3);E(l+o.w*.35,o.y+1,3.5,col);E(l+o.w*.65,o.y+1.5,2.6,col);if(o.rain)for(let i=0;i<3;i++)E(l+2+i*o.w/3,o.y+9+(T*9+i*2)%5,.7,'#7a1fa0')}}
+ for(const f of L.flowers){R(f.x-.4,GY-4,.8,5,'#2f7d3a');const r=1+f.g*1.2;for(let i=0;i<5;i++)E(f.x+Math.cos(i*1.26+(f.g>=1?T:0))*r,GY-5+Math.sin(i*1.26+(f.g>=1?T:0))*r,r*.7,f.g>=1?'#e4475b':'#f6b8c0');E(f.x,GY-5,r*.6,'#ffb000')}
+ if(!L.flake.got)txt('❄',L.flake.x,GY-11+Math.sin(T*4),6,'#fff');
+ R(END,GY-9,12,9,'#eaf8ff',5);R(END+2,GY-5,4,5,'#12365f',2);
+ const x=L.x,k=.55+.45*L.hp,idle=!L.go||L.wait>0,w=Math.sin(T*(idle?2:9))*.3,won=L.state==='won',jump=won?Math.abs(Math.sin(T*8))*3:0,hy=GY-9.5*k-jump+(idle?w:0);
+ if(L.state==='lost'){E(x,GY+.5,8,'#cdeeff');R(x-3,GY-1.5,6,1.6,SCARVES[S.scarf][1],.8);R(x+1,GY-2.5,4,1,'#ff8c1a',.5);E(x-3,GY-1,.6,'#12365f');E(x-1,GY-1.6,.6,'#12365f');txt('…soup.',x+4,GY-8,5)}else{
+ if(L.hp<1)E(x,GY+.5,(1-L.hp)*7,'#cdeeff');E(x,GY+.6,3.5*k,'#00000022');
+ const hot=L.shade===false,lost=L.state==='lost',step=idle?0:Math.sin(T*9);
+ E(x-1.8+step,GY-.4-jump,1.3*k,'#c8e4f5');E(x+1.8-step,GY-.4-jump,1.3*k,'#c8e4f5');
+ g.strokeStyle='#7a4a20';g.lineWidth=.6;for(const d of[-1,1]){g.beginPath();g.moveTo(x+d*3*k,GY-4.5*k-jump);g.lineTo(x+d*6.5*k,GY-(won?10:hot?3:5+step*d)*k-jump);g.stroke()}
+ E(x+w,GY-3.8*k-jump,4.4*k,'#9cc9e8');E(x+w,GY-4*k-jump,4*k,'#fff');E(x,hy,3.3*k,'#9cc9e8');E(x-.15,hy-.2,3*k,'#fff');
+ R(x-2.9*k,hy+2*k,5.8*k,1.5,SCARVES[S.scarf][1],.7);R(x-3.4*k-Math.abs(step),hy+2.4*k,1.8,3*k,SCARVES[S.scarf][1],.7);
+ const eye=lost?.2:hot?.75:T%4>3.85?.15:.5;E(x-.1,hy-.6,eye,'#12365f');E(x+1.9,hy-.6,eye,'#12365f');E(x-1.3,hy+.5,.55,'#ff9ab0aa');
+ g.strokeStyle='#12365f';g.lineWidth=.35;g.beginPath();if(hot||lost)g.arc(x+.6,hy+1.3,.55,0,7);else g.arc(x+.6,hy+.6,.8,.3,2.8);g.stroke();
+ R(x+1.3,hy-.1,2.6,.7,'#ff8c1a',.35);if(hot){E(x-3.8,hy-1+T*6%4,.6,'#8fd3ff');if(Math.random()<.15)burst(x,GY-4,1,'#bfe6ff')}
+} const top=L.state==='lost'?GY-3:hy-2.7*k;if(S.hat===1){R(x-2.4,top-1,4.8,2.4,'#e4475b',1.2);E(x,top-1.6,1,'#fff')}
+ if(S.hat===2){R(x-3,top,6,.8,'#222');R(x-2,top-3.6,4,3.8,'#222')}if(S.hat===3)for(let i=-1;i<2;i++){R(x-2.4,top-.5,4.8,1.2,'#ffb000');E(x+i*1.9,top-1.4,.8,'#ffb000')}
+ if(S.hat===4)for(let i=-2;i<3;i++)E(x+i*1.2,top+.4,.75,i%2?'#e4475b':'#ffb000');if(S.hat===5){g.strokeStyle='#ffd34d';g.lineWidth=.7;g.beginPath();g.ellipse(x,top-1.6,2.8,.9,0,0,7);g.stroke()}
+ for(const p of parts){p.t-=.02;p.x+=p.vx/60;p.y+=p.vy/60;p.vy+=1;g.globalAlpha=Math.max(0,p.t);E(p.x,p.y,.7,p.c)}g.globalAlpha=1;parts=parts.filter(p=>p.t>0);
+ if(gust(L))for(let i=0;i<9;i++)R((i*41+T*90)%100,20+i*11,9,.5,'#ffffffaa');
+ if((L.wi===2||L.wi===5)&&T)for(let i=0;i<20;i++)E((i*37+T*9)%100,(i*53+T*14)%GY,.4,'#fff');
+ if(mode==='edit')return;
+ R(4,4,60,5,'#fff',2.5);R(4,4,Math.max(0,60*L.hp),5,L.hp>.6?'#2b8fd6':'#e4475b',2.5);R(40,3,.6,7,'#ffb000');
+ const tag=run.type==='camp'?'Day '+run.n:run.type==='endless'?'#'+run.n:run.type;R(66,2,19,9,'#fff',3);txt(tag,75.5,8.5,4.5);R(90,2,9,9,'#fff',3);R(92.5,4,1.5,5,'#12365f');R(95.5,4,1.5,5,'#12365f');
+ R(4,133,55,12,'#fff',4);txt(run.type==='swing'?'Taps left '+(8-L.swings):'Flowers '+L.flowers.filter(f=>f.g>=1).length+'/3, snow '+Math.round(L.hp*100)+'%',31.5,140.5,4.2);
+ R(63,133,34,12,L.chill?'#12365f':'#8899aa',4);txt('Chill × '+L.chill,80,141,5,'#fff');
+ if(S.creator&&mode==='play'){R(28,28,44,14,'#12365fdd',4);txt(L.t.toFixed(1)+'s  ❄'+Math.round(L.hp*100)+'%',50,37.5,6,'#fff')}
+ if(!open(L)){R(END,GY-9,12,9,'#c4261dcc',5);txt('🔒',END+6,GY-2,5)}
+ if(storm(L)){R(0,0,100,GY,'#ffffff55');txt('Snowstorm!',50,33,6)}
+ if(mode==='play'&&L.boss&&!L.go){R(3,56,94,20,'#12365fee',4);txt('BOSS',50,64,6,'#ffb000');txt(BOSS[L.wi],50,72,3.6,'#fff')}
+ else if(mode==='play'&&run.type==='camp'&&!L.go&&run.n%6!==1){R(20,60,60,12,'#fff',4);txt(WORLDS[L.wi][0],50,68,5)}
+ if(flare(L))txt('Heat flare!',50,24,6,'#c4261d');else if(gust(L))txt('Gust!',50,24,6,'#fff');else if(mode==='play'&&run.type==='camp'&&(run.n%6===1||run.n===2)&&L.t<7){R(3,16,94,13,'#fff',4);txt(run.n===1?(L.t<3?'Drag to move the sun':'Chill stops Pip while the sun moves'):run.n===2?'Purple rain shadows melt Pip too':W[5],50,24,run.n===19?3.8:4.2)}}
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;
+ if(mode==='play'&&L.go){const h=L.flake.got,f=L.flowers.filter(f=>f.g>=1).length;step(L,dt);if(!h&&L.flake.got){beep(1200,.25);burst(L.x,GY-10,14,'#fff')}if(L.flowers.filter(f=>f.g>=1).length>f){beep(780,.2);for(const q of L.flowers)if(q.g>=1)burst(q.x,GY-6,3,'#e4475b')};if(L.state!=='play')finish()}draw();requestAnimationFrame(frame)}
+addEventListener('error',()=>show('<h1>Something broke</h1><p>Reload the page. Your saved stars are kept.</p>'));
+home();requestAnimationFrame(frame);
+</script><script>if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}))}</script></body></html>
