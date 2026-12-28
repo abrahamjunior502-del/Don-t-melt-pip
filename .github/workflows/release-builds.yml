@@ -61,7 +61,7 @@ jobs:
           if-no-files-found: error
 
   android-debug:
-    name: Build Android debug APK
+    name: Build Android debug APK for device testing
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -72,7 +72,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+          accept-android-sdk-licenses: true
       - name: Install Capacitor dependencies
         run: npm install --no-audit --no-fund
       - name: Prepare web assets
@@ -84,7 +91,7 @@ jobs:
         run: npx cap add android
       - name: Sync Android project
         run: npx cap sync android
-      - name: Build debug APK
+      - name: Build debug APK for device testing
         run: cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
