@@ -1,0 +1,17 @@
+{
+  "name": "dont-melt-pip",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Don't Melt, Pip — a sunny shadow puzzle",
+  "scripts": {
+    "android:sync": "npx cap sync android",
+    "android:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3"
+  }
+}

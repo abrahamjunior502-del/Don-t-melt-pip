@@ -1,0 +1,71 @@
+name: Release build preparation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - release-preparation
+    paths:
+      - 'index.html'
+      - 'manifest.webmanifest'
+      - 'service-worker.js'
+      - 'store/**'
+      - 'package.json'
+      - 'capacitor.config.json'
+      - '.github/workflows/release-builds.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  html5-package:
+    name: Package HTML5 release candidate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare portal package
+        run: |
+          mkdir -p dist/crazygames
+          cp index.html dist/crazygames/
+          cp -R store dist/crazygames/store
+          cp screenshot-1.png screenshot-2.png screenshot-3.png thumbnail-1280x720.png dist/crazygames/
+          cd dist
+          zip -r dont-melt-pip-html5.zip crazygames
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dont-melt-pip-html5-release-candidate
+          path: dist/dont-melt-pip-html5.zip
+          if-no-files-found: error
+
+  android-debug:
+    name: Build Android debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Capacitor dependencies
+        run: npm install --no-audit --no-fund
+      - name: Prepare web assets
+        run: |
+          mkdir -p www
+          cp index.html manifest.webmanifest service-worker.js www/
+          cp -R store www/store
+      - name: Generate Android project
+        run: npx cap add android
+      - name: Sync Android project
+        run: npx cap sync android
+      - name: Build debug APK
+        run: cd android && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dont-melt-pip-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
