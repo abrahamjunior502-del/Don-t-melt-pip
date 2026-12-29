@@ -1,0 +1,10 @@
+{
+  "appId": "com.abrahamjunior502.dontmeltpip",
+  "appName": "Don't Melt, Pip",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true
+  }
+}

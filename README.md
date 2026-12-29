@@ -61,3 +61,16 @@ Not done: extra characters (cactus, plant), online leaderboards or competitions,
 - Added `PRIVACY.md` and `RELEASE_CHECKLIST.md` to distinguish the current local-only build from future portal/Android integrations.
 - Browser tests still require real-device and cross-browser verification; this environment could not launch its browser suite.
 - This is a browser/PWA package, not an Android APK/AAB.
+
+
+## Dual-platform release preparation
+
+The `release-preparation` branch contains platform build scaffolding and submission notes.
+
+- [Dual-platform release plan](docs/DUAL_PLATFORM_RELEASE_PLAN.md)
+- [Android build guide](docs/ANDROID_BUILD.md)
+- [CrazyGames submission notes](docs/CRAZYGAMES_SUBMISSION.md)
+
+The repository now keeps store artwork under `store/`, matching the paths referenced by the game, manifest, and service worker.
+
+A GitHub Actions workflow can package the HTML5 build and produce a **debug APK for device testing**. A signed Play Store AAB is a separate release step and is not claimed to be ready by this workflow.
